@@ -8,13 +8,13 @@
 }
 .ai-daily .back { display: inline-block; margin-bottom: 22px; font-size: 13px; color: var(--muted); }
 .ai-daily h1 { margin-bottom: 8px; }
-.ad-intro { font-size: 16px; line-height: 1.9; color: var(--muted); max-width: 36em; }
-.ai-daily .notice { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.ad-intro { font-size: 16px; line-height: 1.9; color: var(--muted); max-width: 36em; text-wrap: balance; }
+.ai-daily .notice { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); text-wrap: balance; }
 
 .ad-dates { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 28px 0 6px; font-size: 13px; }
 .ad-dates .chip { font-variant-numeric: tabular-nums; }
 .ad-dates select { min-height: 44px; border: 1px solid var(--line); border-radius: 30px; padding: 0 14px; background: transparent; color: inherit; }
-.ad-status { color: var(--muted); font-size: 14px; line-height: 1.9; margin: 14px 0; }
+.ad-status { color: var(--muted); font-size: 14px; line-height: 1.9; margin: 14px 0; text-wrap: balance; }
 .ad-status:empty { display: none; }
 
 #ad-entry { border-top: 1px solid var(--ink); margin-top: 18px; padding-top: 22px; font-size: 15px; line-height: 2; }
@@ -25,6 +25,9 @@
 #ad-entry h2 { font-size: 22px; margin: 44px 0 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 #ad-entry h3 { font-size: 17px; line-height: 1.6; margin: 26px 0 4px; }
 #ad-entry p { margin: 10px 0; }
+/* Keep a single word from sitting alone on the last line. */
+#ad-entry p, #ad-entry li, .ad-guide dd, .ad-guide p { text-wrap: pretty; }
+#ad-entry h2, #ad-entry h3, .ad-lead { text-wrap: balance; }
 #ad-entry ol, #ad-entry ul { margin: 10px 0; padding-left: 24px; }
 #ad-entry li { margin: 6px 0; }
 .ad-ref { font-size: 13px; line-height: 1.8; color: var(--muted); }
@@ -57,7 +60,7 @@
 .ad-guide { margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.9; color: var(--muted); }
 .ad-guide h2 { font-size: 18px; color: var(--ink); margin-bottom: 6px; }
 .ad-guide h3 { font-size: 13px; color: var(--ink); margin: 18px 0 4px; }
-.ad-guide dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: baseline; }
+.ad-guide dl { margin: 0; display: grid; grid-template-columns: 7.5em 1fr; gap: 8px 14px; align-items: baseline; }
 .ad-guide dd { margin: 0; }
 .ad-guide p { margin-top: 16px; }
 @media (max-width: 650px) {
