@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
 
     steps:
       - name: Download source
@@ -33,6 +33,19 @@ jobs:
         with:
           path: dist
 
+      # GitHub sometimes cannot see the uploaded artifact yet, or answers
+      # "Deployment failed, try again later" (runs of 23-25 Nov 2026).
+      # Try once, wait, then try one more time before failing the run.
       - name: Publish website
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Wait before retrying
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+
+      - name: Publish website (second try)
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
