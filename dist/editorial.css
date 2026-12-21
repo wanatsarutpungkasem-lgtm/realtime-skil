@@ -1,0 +1,33 @@
+/* Editorial layer styles. Pairs with editorial.js; uses the site's tokens. */
+
+/* Prototype-only pieces that readers should not see. */
+#stories,
+.sample-stories,
+.header-actions #saved { display: none !important; }
+
+/* The hero's orbit lines used to let the page scroll sideways. */
+main { overflow-x: clip; }
+
+/* Report cards */
+#approved-feed .article-grid { align-items: stretch; }
+#approved-feed .story { display: flex; flex-direction: column; overflow: hidden; }
+#approved-feed .ed-visual { display: block; margin: -24px -24px 0; }
+#approved-feed .ed-visual .story-visual { height: 150px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+#approved-feed .ed-visual .art { position: absolute; inset: 0; transform: translateX(var(--ed-shift, 0)); }
+#approved-feed .ed-visual .object { scale: .78; }
+#approved-feed .ed-visual .obj-skin { scale: .7; }
+#approved-feed .story-top { margin-top: 20px; }
+#approved-feed .story-top span:last-child { font-variant-numeric: tabular-nums; }
+#approved-feed .story h3 { font-size: 19px; line-height: 1.6; margin: 10px 0 8px; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#approved-feed .story > p { font-size: 13px; line-height: 1.85; margin: 0 0 18px; text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#approved-feed .story > p[hidden] { display: none; }
+#approved-feed .story > .source-link { margin-top: auto; align-self: flex-start; }
+#approved-feed .story:hover .ed-visual .object { transform: translate(-50%, -50%) rotate(-12deg); }
+.latest-worlds a span { text-wrap: pretty; }
+
+/* Reading page */
+body[data-page="feed-article"] .article-layout h1 { text-wrap: balance; }
+
+@media (max-width: 650px) {
+  #approved-feed .ed-visual .story-visual { height: 132px; }
+}

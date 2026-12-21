@@ -135,7 +135,7 @@
       entry.append(ul);
     }
 
-    entry.append(el('h2', '', 'Sources'));
+    entry.append(el('h2', '', 'แหล่งอ้างอิงทั้งหมด'));
     const ol = el('ol', 'ad-sources');
     (data.sources || []).forEach(s => {
       const li = el('li');
