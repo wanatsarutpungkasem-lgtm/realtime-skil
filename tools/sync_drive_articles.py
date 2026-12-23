@@ -54,6 +54,7 @@ AUDIT_LINE_RE = re.compile(
     r"สร้างโดยระบบ\s*AI\s*ในบทสนทนานี้|"
     r"งดเว้นการนำภาพถ่ายผลิตภัณฑ์หรือภาพข่าวจากสำนักข่าวภายนอก|"
     r"เอกสารฉบับนี้ไม่แนบภาพถ่ายสินค้าจากเว็บไซต์แบรนด์|"
+    r"หมายเหตุการตรวจสอบลิขสิทธิ์ภาพ|Copyright Audit|"
     r"งดการแทรกไฟล์ภาพโดยตรงในระบบอัตโนมัติ)",
     re.IGNORECASE,
 )
@@ -62,7 +63,18 @@ MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https://[^)\s]+)\)")
 BARE_URL_RE = re.compile(r"https://[^\s<>)\"']+")
 BASE64_REF_RE = re.compile(r"^\[[^\]]+\]:\s*<?data:image/[^>]+>?\s*$", re.IGNORECASE)
 INLINE_IMG_RE = re.compile(r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])")
-TABLE_SEP_RE = re.compile(r"^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$")
+TABLE_SEP_RE = re.compile(r"^\\?\|?(?:\s*:?-{2,}:?\s*\\?\|)+\s*:?-{2,}:?\s*\\?\|?$")
+
+MOJIBAKE_MARKERS = ("à¸", "à¹")
+REPAIR_MARKERS = (
+    "Asset IDD",
+    "watermarked_img_",
+    "Copyright Audit",
+    "หมายเหตุการตรวจสอบลิขสิทธิ์ภาพ",
+    "data:image/",
+    "|---|",
+    "\\|---\\|",
+)
 
 
 def clean_url(raw: str) -> str | None:
@@ -109,7 +121,7 @@ def extract_sources(raw_markdown: str) -> list[str]:
 def strip_markdown_inline(text: str) -> str:
     text = INLINE_IMG_RE.sub("", text)
     text = MD_LINK_RE.sub(r"\1", text)
-    text = re.sub(r"\\([.\-!*#()\[\]_])", r"\1", text)
+    text = re.sub(r"\\([.\-!*#()\[\]_|])", r"\1", text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
     text = re.sub(r"\*([^*\n]+)\*", r"\1", text)
     text = re.sub(r"`([^`]+)`", r"\1", text)
@@ -138,8 +150,8 @@ def clean_document_body(raw_markdown: str) -> str:
         if TABLE_SEP_RE.match(line):
             continue
 
-        # Clean broken pipe prefixes left by Google Docs single-cell callout tables
-        line = re.sub(r"^\|-+\|\s*", "", line)
+        # Clean broken pipe prefixes left by Google Docs single-cell callout tables (escaped or raw)
+        line = re.sub(r"^\\?\|-+\\?\|\s*", "", line)
         if line.startswith("|") and line.endswith("|"):
             cells = [strip_markdown_inline(c.strip()) for c in line.strip("|").split("|")]
             cells = [c for c in cells if c and not re.fullmatch(r":?-{2,}:?", c)]
@@ -245,17 +257,43 @@ def list_folder_docs(session, folder_id: str, limit: int) -> list[dict]:
 
 
 def export_doc_markdown(session, file_id: str) -> str:
-    # Try text/markdown first so embedded hyperlinks are preserved; fall back to text/plain
+    # Try text/markdown first so embedded hyperlinks are preserved; fall back to text/plain.
+    # Always decode raw bytes as UTF-8 explicitly: requests defaults text/* without charset to latin-1!
     for mime in ("text/markdown", "text/plain"):
         resp = session.get(
             f"{DRIVE_API}/files/{file_id}/export",
             params={"mimeType": mime},
             timeout=45,
         )
-        if resp.status_code == 200 and resp.text.strip():
-            return resp.text
+        if resp.status_code == 200 and resp.content:
+            text = resp.content.decode("utf-8-sig", errors="replace")
+            if text.strip():
+                return text
     resp.raise_for_status()
     return ""
+
+
+def text_needs_repair(text: str) -> bool:
+    if not text:
+        return True
+    if any(m in text for m in MOJIBAKE_MARKERS):
+        return True
+    low = text.lower()
+    return any(m.lower() in low for m in REPAIR_MARKERS)
+
+
+def existing_is_clean(existing: dict, detail_path: Path) -> bool:
+    if os.environ.get("FORCE_REEXPORT", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    if not detail_path.exists():
+        return False
+    if text_needs_repair(str(existing.get("body", ""))):
+        return False
+    try:
+        detail = json.loads(detail_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return not text_needs_repair(str(detail.get("body", "")))
 
 
 def sync_live() -> int:
@@ -305,7 +343,7 @@ def sync_live() -> int:
                 art_id = make_article_id(category, f"{file_id}:{updated_at}")
 
             detail_path = ARTICLE_DATA_DIR / f"{art_id}.json"
-            if existing and existing.get("updatedAt") == updated_at and detail_path.exists():
+            if existing and existing.get("updatedAt") == updated_at and existing_is_clean(existing, detail_path):
                 reused_count += 1
                 valid_ids.add(art_id)
                 articles_summary.append({

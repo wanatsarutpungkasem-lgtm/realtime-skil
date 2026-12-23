@@ -6,6 +6,12 @@ on:
     - cron: "30 4 * * *"
     - cron: "30 12 * * *"
   workflow_dispatch:
+    inputs:
+      force_reexport:
+        description: "Re-export all Drive docs even if unchanged"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   sync:
@@ -56,13 +62,24 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           DRIVE_FOLDERS_JSON: ${{ secrets.DRIVE_FOLDERS_JSON }}
           AI_FORBID_WORDS: ${{ secrets.AI_FORBID_WORDS }}
+          FORCE_REEXPORT: ${{ inputs.force_reexport }}
         run: python3 tools/sync_drive_articles.py
 
       - name: Validate synced output and frontend syntax
         if: steps.secrets_check.outputs.ready == 'true'
         run: |
           node --check dist/app.js
-          python3 -c "import json; d=json.load(open('dist/articles.json', encoding='utf-8')); assert d.get('schemaVersion')==2 and len(d.get('articles',[]))>0"
+          python3 - <<'EOF'
+          import json, pathlib
+          d = json.load(open("dist/articles.json", encoding="utf-8"))
+          assert d.get("schemaVersion") == 2 and len(d.get("articles", [])) > 0
+          bad = [a["id"] for a in d["articles"] if "à¸" in a.get("body", "") or "à¹" in a.get("body", "")]
+          assert not bad, f"UTF-8 mojibake detected in articles.json: {bad[:5]}"
+          for p in pathlib.Path("dist/article-data").glob("*.json"):
+              body = json.loads(p.read_text(encoding="utf-8")).get("body", "")
+              assert "à¸" not in body and "à¹" not in body, f"UTF-8 mojibake in {p.name}"
+          print(f"Validated {len(d['articles'])} articles cleanly with zero UTF-8 mojibake.")
+          EOF
 
       - name: Commit and push updated articles
         id: commit
