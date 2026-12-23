@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -259,17 +260,33 @@ def list_folder_docs(session, folder_id: str, limit: int) -> list[dict]:
 def export_doc_markdown(session, file_id: str) -> str:
     # Try text/markdown first so embedded hyperlinks are preserved; fall back to text/plain.
     # Always decode raw bytes as UTF-8 explicitly: requests defaults text/* without charset to latin-1!
-    for mime in ("text/markdown", "text/plain"):
-        resp = session.get(
-            f"{DRIVE_API}/files/{file_id}/export",
-            params={"mimeType": mime},
-            timeout=45,
-        )
-        if resp.status_code == 200 and resp.content:
-            text = resp.content.decode("utf-8-sig", errors="replace")
-            if text.strip():
-                return text
-    resp.raise_for_status()
+    import requests
+
+    last_err: Exception | None = None
+    for mime, timeout_s in (("text/markdown", 25), ("text/markdown", 45), ("text/plain", 30), ("text/plain", 45)):
+        try:
+            resp = session.get(
+                f"{DRIVE_API}/files/{file_id}/export",
+                params={"mimeType": mime},
+                timeout=timeout_s,
+            )
+            if resp.status_code == 200 and resp.content:
+                text = resp.content.decode("utf-8-sig", errors="replace")
+                if text.strip():
+                    return text
+            if resp.status_code in (429, 500, 502, 503, 504):
+                time.sleep(2)
+                continue
+            # 403 exportSizeLimitExceeded -> fall through to text/plain
+            if mime == "text/markdown" and resp.status_code == 403:
+                continue
+            resp.raise_for_status()
+        except requests.RequestException as exc:
+            last_err = exc
+            time.sleep(2)
+            continue
+    if last_err is not None:
+        raise last_err
     return ""
 
 
