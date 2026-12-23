@@ -1,0 +1,114 @@
+name: Sync Google Drive Articles
+
+on:
+  schedule:
+    # 11:30 น. และ 19:30 น. เวลาไทย (UTC+7) ทุกวัน
+    - cron: "30 4 * * *"
+    - cron: "30 12 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: drive-sync
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+
+    steps:
+      - name: Check required Drive secrets
+        id: secrets_check
+        env:
+          HAS_SA: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON != '' }}
+          HAS_FOLDERS: ${{ secrets.DRIVE_FOLDERS_JSON != '' }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$HAS_SA" != "true" ] || [ "$HAS_FOLDERS" != "true" ]; then
+            echo "ยังไม่ได้ตั้งค่า GitHub Secrets: GOOGLE_SERVICE_ACCOUNT_JSON และ/หรือ DRIVE_FOLDERS_JSON (ดูวิธีใน docs/DRIVE-SYNC-TH.md)"
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              exit 1
+            fi
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        if: steps.secrets_check.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: steps.secrets_check.outputs.ready == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Drive API dependencies
+        if: steps.secrets_check.outputs.ready == 'true'
+        run: python3 -m pip install --quiet google-auth requests
+
+      - name: Sync Google Docs from 4 Drive folders
+        if: steps.secrets_check.outputs.ready == 'true'
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          DRIVE_FOLDERS_JSON: ${{ secrets.DRIVE_FOLDERS_JSON }}
+          AI_FORBID_WORDS: ${{ secrets.AI_FORBID_WORDS }}
+        run: python3 tools/sync_drive_articles.py
+
+      - name: Validate synced output and frontend syntax
+        if: steps.secrets_check.outputs.ready == 'true'
+        run: |
+          node --check dist/app.js
+          python3 -c "import json; d=json.load(open('dist/articles.json', encoding='utf-8')); assert d.get('schemaVersion')==2 and len(d.get('articles',[]))>0"
+
+      - name: Commit and push updated articles
+        id: commit
+        if: steps.secrets_check.outputs.ready == 'true'
+        run: |
+          if [ -z "$(git status --porcelain dist/articles.json dist/article-data)" ]; then
+            echo "ไม่มีบทความใหม่หรือแก้ไขเพิ่มเติม"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/articles.json dist/article-data
+          git commit -m "Sync AI reports from Google Drive via GitHub Actions"
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Download updated source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Publish website
+        id: deployment
+        uses: actions/deploy-pages@v4
