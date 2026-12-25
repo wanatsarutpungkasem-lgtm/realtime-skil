@@ -54,7 +54,7 @@ jobs:
 
       - name: Install Drive API dependencies
         if: steps.secrets_check.outputs.ready == 'true'
-        run: python3 -m pip install --quiet google-auth requests
+        run: python3 -m pip install --quiet google-auth requests Pillow
 
       - name: Sync Google Docs from 4 Drive folders
         if: steps.secrets_check.outputs.ready == 'true'
@@ -69,6 +69,7 @@ jobs:
         if: steps.secrets_check.outputs.ready == 'true'
         run: |
           node --check dist/app.js
+          node --check dist/editorial.js
           python3 - <<'EOF'
           import json, pathlib
           d = json.load(open("dist/articles.json", encoding="utf-8"))
@@ -85,14 +86,14 @@ jobs:
         id: commit
         if: steps.secrets_check.outputs.ready == 'true'
         run: |
-          if [ -z "$(git status --porcelain dist/articles.json dist/article-data)" ]; then
+          if [ -z "$(git status --porcelain dist/articles.json dist/article-data dist/article-images)" ]; then
             echo "ไม่มีบทความใหม่หรือแก้ไขเพิ่มเติม"
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/articles.json dist/article-data
+          git add dist/articles.json dist/article-data dist/article-images
           git commit -m "Sync AI reports from Google Drive via GitHub Actions"
           git push origin HEAD:main
           echo "changed=true" >> "$GITHUB_OUTPUT"

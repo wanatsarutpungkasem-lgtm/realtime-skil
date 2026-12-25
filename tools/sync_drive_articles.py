@@ -10,12 +10,15 @@ Designed for unattended GitHub Actions execution (no expiring GitHub PAT needed)
 """
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import json
 import os
 import re
 import sys
 import time
+import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -23,11 +26,18 @@ ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 ARTICLES_JSON = DIST / "articles.json"
 ARTICLE_DATA_DIR = DIST / "article-data"
+ARTICLE_IMAGES_DIR = DIST / "article-images"
 
 CATEGORIES = ("it", "apple", "skin", "style")
 DEFAULT_AUTHOR = "ดูแลเว็บไซต์โดย Wanatsarut · อ้ายโอห์ม แฟนเชลซี"
 MAX_PER_CATEGORY = int(os.environ.get("SYNC_MAX_PER_CATEGORY", "120"))
 PREVIEW_LEN = 220
+MAX_IMAGES_PER_ARTICLE = 4
+MAX_IMAGE_WIDTH = 1200
+MIN_IMAGE_W = 120
+MIN_IMAGE_H = 80
+IMAGE_DOC_MIN_BYTES = 40000
+PAPER_RGB = (246, 244, 238)
 
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_SCOPE = ["https://www.googleapis.com/auth/drive.readonly"]
@@ -63,6 +73,10 @@ AUDIT_LINE_RE = re.compile(
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https://[^)\s]+)\)")
 BARE_URL_RE = re.compile(r"https://[^\s<>)\"']+")
 BASE64_REF_RE = re.compile(r"^\[[^\]]+\]:\s*<?data:image/[^>]+>?\s*$", re.IGNORECASE)
+DATA_URI_EXTRACT_RE = re.compile(
+    r"data:image/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\r\n]+)",
+    re.IGNORECASE,
+)
 INLINE_IMG_RE = re.compile(r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])")
 TABLE_SEP_RE = re.compile(r"^\\?\|?(?:\s*:?-{2,}:?\s*\\?\|)+\s*:?-{2,}:?\s*\\?\|?$")
 
@@ -75,6 +89,7 @@ REPAIR_MARKERS = (
     "data:image/",
     "|---|",
     "\\|---\\|",
+    "\\+",
 )
 
 
@@ -122,11 +137,107 @@ def extract_sources(raw_markdown: str) -> list[str]:
 def strip_markdown_inline(text: str) -> str:
     text = INLINE_IMG_RE.sub("", text)
     text = MD_LINK_RE.sub(r"\1", text)
-    text = re.sub(r"\\([.\-!*#()\[\]_|])", r"\1", text)
+    text = re.sub(r"\\([.\-!*#()\[\]_|+=~>])", r"\1", text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
     text = re.sub(r"\*([^*\n]+)\*", r"\1", text)
     text = re.sub(r"`([^`]+)`", r"\1", text)
     return text
+
+
+def _save_candidate_images(raw_items: list[bytes], art_id: str, out_dir: Path) -> list[str]:
+    try:
+        from PIL import Image
+    except ImportError:
+        return []
+
+    candidates: list[tuple[int, "Image.Image"]] = []
+    seen_hashes: set[str] = set()
+
+    for raw_bytes in raw_items:
+        if len(raw_bytes) < 1024:
+            continue
+        digest = hashlib.sha256(raw_bytes).hexdigest()
+        if digest in seen_hashes:
+            continue
+        seen_hashes.add(digest)
+        try:
+            img = Image.open(io.BytesIO(raw_bytes))
+            img.load()
+        except Exception:
+            continue
+        w, h = img.size
+        if w < MIN_IMAGE_W or h < MIN_IMAGE_H:
+            continue
+        candidates.append((len(raw_bytes), img))
+
+    if not candidates:
+        return []
+
+    # Put the richest/largest illustration first so card thumbnails never pick tiny formulas/icons
+    best_idx = max(range(len(candidates)), key=lambda i: candidates[i][0])
+    ordered = [candidates[best_idx]] + [c for i, c in enumerate(candidates) if i != best_idx]
+    ordered = ordered[:MAX_IMAGES_PER_ARTICLE]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    saved_paths: list[str] = []
+
+    for idx, (_, img) in enumerate(ordered, start=1):
+        # Flatten transparent images (e.g., diagrams) onto warm paper background
+        if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+            rgba = img.convert("RGBA")
+            bg = Image.new("RGB", rgba.size, PAPER_RGB)
+            bg.paste(rgba, mask=rgba.split()[3])
+            rgb = bg
+        else:
+            rgb = img.convert("RGB")
+
+        if rgb.width > MAX_IMAGE_WIDTH:
+            new_h = max(1, round(rgb.height * (MAX_IMAGE_WIDTH / rgb.width)))
+            rgb = rgb.resize((MAX_IMAGE_WIDTH, new_h), Image.Resampling.LANCZOS)
+
+        filename = f"{art_id}.webp" if idx == 1 else f"{art_id}-{idx}.webp"
+        target = out_dir / filename
+        rgb.save(target, format="WEBP", quality=82, method=4)
+        saved_paths.append(f"article-images/{filename}")
+
+    return saved_paths
+
+
+def extract_and_save_images(raw_markdown: str, art_id: str, out_dir: Path) -> list[str]:
+    """Decode embedded base64 images from Google Docs Markdown and save optimized WebP files."""
+    if "data:image/" not in raw_markdown:
+        return []
+    raw_items: list[bytes] = []
+    for match in DATA_URI_EXTRACT_RE.finditer(raw_markdown):
+        b64_payload = re.sub(r"\s+", "", match.group(2))
+        try:
+            raw_items.append(base64.b64decode(b64_payload, validate=False))
+        except Exception:
+            continue
+    return _save_candidate_images(raw_items, art_id, out_dir)
+
+
+def extract_images_from_zip(session, file_id: str, art_id: str, out_dir: Path) -> list[str]:
+    """Fallback for large Google Docs where text/markdown hits exportSizeLimitExceeded."""
+    import requests
+
+    try:
+        resp = session.get(
+            f"{DRIVE_API}/files/{file_id}/export",
+            params={"mimeType": "application/zip"},
+            timeout=45,
+        )
+        if resp.status_code != 200 or not resp.content:
+            return []
+        raw_items: list[bytes] = []
+        with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+            for name in sorted(zf.namelist()):
+                low = name.lower()
+                if low.startswith("images/") and low.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")):
+                    raw_items.append(zf.read(name))
+        return _save_candidate_images(raw_items, art_id, out_dir)
+    except (requests.RequestException, zipfile.BadZipFile, OSError):
+        return []
 
 
 def clean_document_body(raw_markdown: str) -> str:
@@ -239,7 +350,7 @@ def list_folder_docs(session, folder_id: str, limit: int) -> list[dict]:
     while len(docs) < limit:
         params = {
             "q": query,
-            "fields": "nextPageToken, files(id, name, modifiedTime)",
+            "fields": "nextPageToken, files(id, name, modifiedTime, size)",
             "orderBy": "modifiedTime desc",
             "pageSize": min(100, limit - len(docs)),
             "supportsAllDrives": "true",
@@ -299,17 +410,26 @@ def text_needs_repair(text: str) -> bool:
     return any(m.lower() in low for m in REPAIR_MARKERS)
 
 
-def existing_is_clean(existing: dict, detail_path: Path) -> bool:
+def existing_is_clean(existing: dict, detail_path: Path, doc_size: int = 0) -> bool:
     if os.environ.get("FORCE_REEXPORT", "").strip().lower() in ("1", "true", "yes"):
         return False
     if not detail_path.exists():
         return False
     if text_needs_repair(str(existing.get("body", ""))):
         return False
+    # Backfill embedded images once for existing Drive docs large enough to contain images
+    if doc_size >= IMAGE_DOC_MIN_BYTES and "image" not in existing:
+        return False
+    existing_img = str(existing.get("image", "") or "")
+    if existing_img and not (DIST / existing_img).exists():
+        return False
     try:
         detail = json.loads(detail_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
+    for img_rel in detail.get("images") or []:
+        if isinstance(img_rel, str) and img_rel and not (DIST / img_rel).exists():
+            return False
     return not text_needs_repair(str(detail.get("body", "")))
 
 
@@ -335,11 +455,14 @@ def sync_live() -> int:
     session = get_drive_session(sa_raw)
 
     ARTICLE_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    ARTICLE_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
     articles_summary: list[dict] = []
     valid_ids: set[str] = set()
+    valid_image_names: set[str] = set()
     exported_count = 0
     reused_count = 0
     skipped_count = 0
+    image_articles_count = 0
 
     for category in CATEGORIES:
         folder_id = str(folders[category]).strip()
@@ -350,6 +473,10 @@ def sync_live() -> int:
             file_id = doc["id"]
             title = str(doc.get("name", "")).strip()
             updated_at = str(doc.get("modifiedTime", "")).strip()
+            try:
+                doc_size = int(doc.get("size") or 0)
+            except (TypeError, ValueError):
+                doc_size = 0
             if not title or not updated_at:
                 continue
 
@@ -360,10 +487,21 @@ def sync_live() -> int:
                 art_id = make_article_id(category, f"{file_id}:{updated_at}")
 
             detail_path = ARTICLE_DATA_DIR / f"{art_id}.json"
-            if existing and existing.get("updatedAt") == updated_at and existing_is_clean(existing, detail_path):
+            if existing and existing.get("updatedAt") == updated_at and existing_is_clean(existing, detail_path, doc_size):
                 reused_count += 1
                 valid_ids.add(art_id)
-                articles_summary.append({
+                reused_img = str(existing.get("image", "") or "")
+                try:
+                    detail_cached = json.loads(detail_path.read_text(encoding="utf-8"))
+                    for img_rel in detail_cached.get("images") or []:
+                        if isinstance(img_rel, str) and img_rel.startswith("article-images/"):
+                            valid_image_names.add(Path(img_rel).name)
+                except (OSError, ValueError):
+                    pass
+                if reused_img.startswith("article-images/"):
+                    valid_image_names.add(Path(reused_img).name)
+                    image_articles_count += 1
+                summary_rec = {
                     "id": art_id,
                     "title": title,
                     "category": category,
@@ -373,7 +511,10 @@ def sync_live() -> int:
                     "body": existing.get("body", "")[:PREVIEW_LEN],
                     "sources": existing.get("sources", []),
                     "contentPath": f"article-data/{art_id}.json",
-                })
+                }
+                if "image" in existing:
+                    summary_rec["image"] = reused_img
+                articles_summary.append(summary_rec)
                 continue
 
             raw_md = export_doc_markdown(session, file_id)
@@ -387,6 +528,15 @@ def sync_live() -> int:
                 skipped_count += 1
                 continue
 
+            saved_images = extract_and_save_images(raw_md, art_id, ARTICLE_IMAGES_DIR)
+            if not saved_images and doc_size >= IMAGE_DOC_MIN_BYTES:
+                saved_images = extract_images_from_zip(session, file_id, art_id, ARTICLE_IMAGES_DIR)
+            cover_image = saved_images[0] if saved_images else ""
+            for img_rel in saved_images:
+                valid_image_names.add(Path(img_rel).name)
+            if cover_image:
+                image_articles_count += 1
+
             full_record = {
                 "id": art_id,
                 "title": title,
@@ -396,6 +546,8 @@ def sync_live() -> int:
                 "reviewStatus": "unverified",
                 "body": body,
                 "sources": sources,
+                "image": cover_image,
+                "images": saved_images,
             }
             detail_path.write_text(json.dumps(full_record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             exported_count += 1
@@ -410,14 +562,14 @@ def sync_live() -> int:
                 "body": body[:PREVIEW_LEN],
                 "sources": sources,
                 "contentPath": f"article-data/{art_id}.json",
+                "image": cover_image,
             })
 
     if not articles_summary:
         print("ไม่พบเอกสารที่ซิงก์ได้เลย — ยกเลิกการเขียนทับ articles.json เพื่อความปลอดภัย", file=sys.stderr)
         return 1
 
-    # Preserve older synced articles from existing articles.json if Drive query didn't return them?
-    # Keep only valid synced articles sorted newest first, and clean orphan article-data JSONs.
+    # Keep only valid synced articles sorted newest first, and clean orphan JSON/image files.
     articles_summary.sort(key=lambda x: x["updatedAt"], reverse=True)
     ARTICLES_JSON.write_text(
         json.dumps({"schemaVersion": 2, "articles": articles_summary}, ensure_ascii=False, indent=2) + "\n",
@@ -430,9 +582,16 @@ def sync_live() -> int:
             old_file.unlink()
             removed += 1
 
+    removed_imgs = 0
+    for old_img in ARTICLE_IMAGES_DIR.glob("*.webp"):
+        if old_img.name not in valid_image_names:
+            old_img.unlink()
+            removed_imgs += 1
+
     print(
         f"ซิงก์สำเร็จ: รวม {len(articles_summary)} เรื่อง "
-        f"(ใหม่/อัปเดต {exported_count}, ใช้ของเดิม {reused_count}, ข้าม {skipped_count}, ลบไฟล์เก่า {removed})"
+        f"(ใหม่/อัปเดต {exported_count}, ใช้ของเดิม {reused_count}, มีรูป {image_articles_count}, "
+        f"ข้าม {skipped_count}, ลบไฟล์เก่า {removed}, ลบรูปเก่า {removed_imgs})"
     )
     return 0
 

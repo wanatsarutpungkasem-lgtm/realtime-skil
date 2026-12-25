@@ -153,7 +153,8 @@
 
   const base = new URL('.', document.currentScript.src);
   const byId = new Map();
-  const bodies = new Map();
+  const records = new Map();
+  const safeImg = p => (typeof p === 'string' && /^article-images\/[a-f0-9]{20}(?:-\d+)?\.webp$/.test(p) ? p : '');
   const ready = fetch(new URL('articles.json', base))
     .then(r => (r.ok ? r.json() : { articles: [] }))
     .then(data => (Array.isArray(data.articles) ? data.articles : []).forEach(a => {
@@ -161,14 +162,14 @@
     }))
     .catch(() => {});
 
-  function fullBody(article) {
-    if (bodies.has(article.id)) return bodies.get(article.id);
+  function fullRecord(article) {
+    if (records.has(article.id)) return records.get(article.id);
     const ok = typeof article.contentPath === 'string' && /^article-data\/[a-f0-9]{20}\.json$/.test(article.contentPath);
     const job = !ok ? Promise.resolve(null) : fetch(new URL(article.contentPath, base))
       .then(r => (r.ok ? r.json() : null))
-      .then(full => (full && full.id === article.id && typeof full.body === 'string' ? full.body : null))
+      .then(full => (full && full.id === article.id && typeof full.body === 'string' ? full : null))
       .catch(() => null);
-    bodies.set(article.id, job);
+    records.set(article.id, job);
     return job;
   }
   const idOf = href => { try { return new URL(href, base).searchParams.get('id'); } catch { return null; } };
@@ -192,7 +193,23 @@
     art.className = 'art';
     const object = document.createElement('div');
     object.className = 'object obj-' + article.category;
-    art.append(object); frame.append(art); visual.append(frame);
+    art.append(object); frame.append(art);
+    const imgPath = safeImg(article.image);
+    if (imgPath) {
+      visual.classList.add('ed-has-photo');
+      const img = document.createElement('img');
+      img.className = 'ed-thumb';
+      img.src = new URL(imgPath, base).href;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.addEventListener('error', () => {
+        img.remove();
+        visual.classList.remove('ed-has-photo');
+      });
+      frame.append(img);
+    }
+    visual.append(frame);
     let seed = 0;
     for (const ch of article.id) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
     visual.style.setProperty('--ed-shift', ((seed % 9) - 4) * 14 + 'px');
@@ -203,7 +220,7 @@
       if (summary) { summary.textContent = d.excerpt; summary.hidden = !d.excerpt; }
     };
     apply(derive(article));
-    fullBody(article).then(body => { if (body && card.isConnected) apply(derive(article, body)); });
+    fullRecord(article).then(full => { if (full && card.isConnected) apply(derive(article, full.body)); });
   }
 
   function polishLatest(link) {
@@ -213,7 +230,7 @@
     if (!article || !text) return;
     link.dataset.ed = '1';
     text.textContent = derive(article).headline;
-    fullBody(article).then(body => { if (body && link.isConnected) text.textContent = derive(article, body).headline; });
+    fullRecord(article).then(full => { if (full && link.isConnected) text.textContent = derive(article, full.body).headline; });
   }
 
   function polishFeed() {
@@ -225,17 +242,65 @@
     feed.querySelectorAll('.latest-worlds a').forEach(polishLatest);
   }
 
+  function renderArticleImages(articleEl, imgs, headline) {
+    if (!articleEl || articleEl.dataset.edImg || !imgs.length) return;
+    const prose = articleEl.querySelector('.prose');
+    if (!prose) return;
+    articleEl.dataset.edImg = '1';
+
+    const hero = document.createElement('figure');
+    hero.className = 'ed-hero-figure';
+    const heroImg = document.createElement('img');
+    heroImg.src = new URL(imgs[0], base).href;
+    heroImg.alt = headline || 'ภาพประกอบบทความ';
+    heroImg.decoding = 'async';
+    heroImg.addEventListener('error', () => hero.remove());
+    const caption = document.createElement('figcaption');
+    caption.textContent = 'ภาพประกอบบทความ';
+    hero.append(heroImg, caption);
+    prose.before(hero);
+
+    if (imgs.length > 1) {
+      const gallery = document.createElement('div');
+      gallery.className = 'ed-gallery';
+      gallery.setAttribute('aria-label', 'ภาพประกอบเพิ่มเติม');
+      imgs.slice(1).forEach((rel, idx) => {
+        const extra = document.createElement('img');
+        extra.src = new URL(rel, base).href;
+        extra.alt = (headline || 'ภาพประกอบบทความ') + ' (' + (idx + 2) + ')';
+        extra.loading = 'lazy';
+        extra.decoding = 'async';
+        extra.addEventListener('error', () => extra.remove());
+        gallery.append(extra);
+      });
+      prose.after(gallery);
+    }
+  }
+
   function polishArticle() {
-    const heading = document.querySelector('main article h1');
+    const articleEl = document.querySelector('main article');
+    const heading = articleEl && articleEl.querySelector('h1');
     if (!heading || heading.dataset.ed) return;
     const article = byId.get(idOf(location.href));
     if (!article) return;
     heading.dataset.ed = '1';
-    const eyebrow = document.querySelector('main article .eyebrow');
+    const eyebrow = articleEl.querySelector('.eyebrow');
     if (eyebrow) eyebrow.textContent = 'รายงานประจำวัน · ' + LABELS[article.category];
     const apply = d => { heading.textContent = d.headline; document.title = d.headline + ' — ชอบไปเรื่อย'; };
-    apply(derive(article));
-    fullBody(article).then(body => { if (body) apply(derive(article, body)); });
+    const initial = derive(article);
+    apply(initial);
+    fullRecord(article).then(full => {
+      if (!articleEl.isConnected) return;
+      const derived = full ? derive(article, full.body) : initial;
+      if (full) apply(derived);
+      const list = [];
+      if (full && Array.isArray(full.images)) {
+        full.images.forEach(p => { const ok = safeImg(p); if (ok && !list.includes(ok)) list.push(ok); });
+      }
+      const cover = safeImg((full && full.image) || article.image);
+      if (cover && !list.includes(cover)) list.unshift(cover);
+      renderArticleImages(articleEl, list, derived.headline);
+    });
   }
 
   const run = document.body.dataset.page === 'feed-article' ? polishArticle : polishFeed;
