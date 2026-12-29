@@ -1,0 +1,23 @@
+{
+  "id": "4cbf81e7fd31d1b02d87",
+  "title": "สรุปเทรนด์ Apple ประจำวัน (29 ธันวาคม 2026) - ฉบับ Gen Z",
+  "category": "apple",
+  "updatedAt": "2026-12-29T03:07:30.357Z",
+  "author": "ดูแลเว็บไซต์โดย Wanatsarut · อ้ายโอห์ม แฟนเชลซี",
+  "reviewStatus": "unverified",
+  "body": "สรุปเทรนด์ Apple ประจำวัน (29 ธันวาคม 2026) — ฉบับ Gen Z\n\nอัปเดตความเคลื่อนไหวล่าสุดของ Apple ในรอบวันที่ผ่านมา (28–29 ธันวาคม 2026) คัดเน้นๆ จาก 3 แหล่งข่าวสายเทคระดับโลก ทั้ง MacRumors, 9to5Mac และ AppleInsider เพื่อให้ตามทันทุกเทรนด์แบบเข้าใจง่ายและน่าเชื่อถือ\n\nภาพรวมประเด็นเด่นประจำวัน (Executive Summary)\n\n• ขุดเจอฟีเจอร์ลับจัดหน้าโฮมใน iOS 27 ที่ยังไม่ถูกปล่อย: นักขุดโค้ด pdfu พบฟีเจอร์โหมด Edit หน้า Home Screen ที่ซ่อนอยู่ใน iOS 27 เช่น แถบเครื่องมือลอย (Floating Toolbar), ปุ่มแทนที่แอป และเมนูเพิ่มโฟลเดอร์/หน้าใหม่\n• ระวังบั๊ก AirPods Pro 3 กินพื้นที่ iPhone & ปลดล็อกซัพพลายเออร์ RAM: พบปัญหาบั๊กที่เชื่อมโยงกับ AirPods Pro 3 ทำให้เปลืองพื้นที่จัดเก็บข้อมูลบน iPhone ด้านซัพพลายเชน กระทรวงกลาโหมสหรัฐฯ ถอดชื่อ CXMT (ผู้ผลิตหน่วยความจำจีนที่อาจเป็นซัพพลายเออร์ RAM ของ Apple) ออกจากบัญชีดำแล้ว\n• Apple ชนะคำสั่งศาลบางส่วนในคดี OpenAI & สรุปข่าวลือ iPhone 20: ผู้พิพากษามีคำสั่งอนุญาตบางส่วนให้ Apple ขอเอกสารจาก OpenAI และอดีตผู้บริหาร Apple ได้ พร้อมสรุปรายละเอียดล่าสุดของ iPhone 20 รุ่นฉลองครบรอบ 20 ปี\n\nข่าวเด่นจาก MacRumors (ฟีเจอร์ลับ iOS 27, บั๊ก AirPods Pro 3 และ Buyer's Guide)\n\n1. เจอเครื่องมือแก้ไขหน้า Home Screen ที่ซ่อนอยู่ใน iOS 27\n\nMacRumors รายงาน อ้างอิงนักขุดโค้ด pdfu ว่า Apple เคยทดสอบฟีเจอร์จัดหน้า Home Screen ชุดใหญ่ตั้งแต่ iOS 27 Beta แรก แต่ยังไม่ได้ปล่อยใช้งานจริง ได้แก่:\n\n• แถบเครื่องมือลอย (Floating Toolbar): ในโหมด Edit ที่ลากย้ายตำแหน่งไปมาบนหน้าจอได้\n• เมนูแตะค้างที่แอป: เพิ่มคำสั่ง Replace App, Insert App Before/After, Add to Folder และ Move to Page\n• เมนู Edit: เพิ่มตัวเลือก Add App, Add Folder และ Add Page\n\n2. เตือนบั๊ก AirPods Pro 3 กินพื้นที่จัดเก็บข้อมูลบน iPhone\n\nMacRumors รายงานว่าพบปัญหาบั๊กที่เกี่ยวข้องกับ AirPods Pro 3 ส่งผลให้กินพื้นที่จัดเก็บข้อมูล (Storage) บน iPhone ผิดปกติ ใครที่ใช้รุ่นนี้อยู่แนะนำหมั่นตรวจสอบพื้นที่ใน Settings\n\n3. คำแนะนำ Buyer's Guide: วิธีคืนของขวัญ Apple แบบไม่มีใบเสร็จ\n\nMacRumors แนะนำขั้นตอนการขอคืนหรือเปลี่ยนของขวัญ Apple ที่ได้รับช่วงคริสต์มาสแม้ไม่มีใบเสร็จ โดยยังอยู่ในช่วงขยายเวลาคืนสินค้าจนถึงวันที่ 8 มกราคม 2027\n\nข่าวเด่นจาก 9to5Mac (ซัพพลายเชน RAM CXMT และคดี OpenAI)\n\n1. สหรัฐฯ ถอด CXMT ออกจากบัญชีดำทางทหาร เปิดทางซัพพลายเออร์ RAM\n\n9to5Mac รายงาน ว่ากระทรวงกลาโหมสหรัฐฯ ได้ถอดชื่อ CXMT ผู้ผลิตหน่วยความจำจากจีนซึ่งอาจเป็นหนึ่งในซัพพลายเออร์ RAM ในอนาคตของ Apple ออกจากบัญชีดำทางทหารแล้ว\n\n2. Apple ชนะคำสั่งศาลบางส่วนในการขอเอกสารจาก OpenAI\n\n9to5Mac รายงานว่าผู้พิพากษา Edward J. Davila มีคำสั่งอนุญาตบางส่วนให้ Apple สามารถบังคับเรียกดูเอกสารจาก OpenAI และอดีตผู้บริหารของ Apple ได้ โดยสั่งให้ Apple ต้องจำกัดขอบเขตการค้นหาให้แคบและชัดเจนขึ้น\n\nข่าวเด่นจาก AppleInsider (iOS 27, วิกฤต RAM และ iPhone 20)\n\n1. สรุปทุกข่าวลือของ iPhone 20 รุ่นฉลองครบรอบ 20 ปี\n\nAppleInsider รวบรวมข่าวลือทั้งหมดของ iPhone 20 ซึ่งคาดว่าจะผสานขุมพลังระดับรุ่น Pro เข้าไว้ในดีไซน์ที่เพรียวบางคล้าย iPhone Air พร้อมเทคโนโลยีเรือธงชุดใหม่ของ Apple\n\n2. การปลดแบน CXMT ท่ามกลางปัญหาขาดแคลน RAM & การปรับหน้าจอ iOS 27\n\n• ตลาด RAM: AppleInsider ชี้ว่าแม้สหรัฐฯ จะถอด CXMT ออกจากบัญชีดำแล้ว แต่ภาวะขาดแคลน RAM ทั่วโลกยังคงกดดันให้ต้นทุนสินค้าเทคโนโลยีมีแนวโน้มสูงขึ้นต่อเนื่อง\n• หน้าจอ iOS 27: AppleInsider วิเคราะห์ว่าเครื่องมือแก้ไขหน้า Home Screen ที่ซ่อนอยู่ อาจถูก Apple นำกลับมาเปิดตัวในอัปเดตย่อยของ iOS 27 รุ่นอนาคต\n\nหมายเหตุ: ภาพประกอบด้านบนเป็นภาพกราฟิกที่สร้างขึ้นด้วย AI เพื่อสื่อถึงประเด็นข่าวประจำวันเท่านั้น ไม่ใช่ภาพถ่ายสินค้าจริง",
+  "sources": [
+    "https://www.macrumors.com/2026/12/28/ios-27-unreleased-home-screen-changes/",
+    "https://www.macrumors.com/2026/12/28/airpods-pro-3-storage-bug/",
+    "https://www.macrumors.com/2026/12/28/how-to-return-apple-gift-without-receipt/",
+    "https://9to5mac.com/2026/12/28/department-of-defense-removes-potential-apple-memory-supplier-from-military-blocklist/?extended-comments=1",
+    "https://9to5mac.com/2026/12/28/apple-wins-document-order-against-openai-but-must-narrow-its-searches/",
+    "https://appleinsider.com/articles/26/12/28/everything-rumored-about-the-20th-anniversary-iphone-20",
+    "https://appleinsider.com/articles/26/12/28/potential-apple-ram-supplier-in-china-removed-from-us-ban-list",
+    "https://appleinsider.com/articles/26/12/28/iphone-home-screen-editing-could-get-a-revamp-in-ios-27"
+  ],
+  "image": "article-images/4cbf81e7fd31d1b02d87.webp",
+  "images": [
+    "article-images/4cbf81e7fd31d1b02d87.webp"
+  ]
+}
